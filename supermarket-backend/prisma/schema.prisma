@@ -1,0 +1,212 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CASHIER
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  MOBILE_MONEY
+}
+
+enum SaleStatus {
+  COMPLETED
+  REFUNDED
+  VOIDED
+}
+
+enum OrderStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  password     String
+  name         String
+  phone        String?
+  role         Role      @default(CASHIER)
+  isActive     Boolean   @default(true)
+  lastLogin    DateTime?
+  refreshToken String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sales          Sale[]
+  purchaseOrders PurchaseOrder[]
+  activityLogs   ActivityLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Product {
+  id          String    @id @default(cuid())
+  barcode     String    @unique
+  name        String
+  description String?
+  category    String
+  subcategory String?
+  brand       String?
+  unit        String    @default("pcs")
+  price       Float
+  cost        Float
+  stock       Int       @default(0)
+  minStock    Int       @default(10)
+  maxStock    Int?
+  expiryDate  DateTime?
+  location    String?
+  supplierId  String
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  supplier           Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  saleItems          SaleItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@index([barcode])
+  @@index([category])
+  @@index([supplierId])
+}
+
+model Supplier {
+  id           String   @id @default(cuid())
+  name         String
+  code         String   @unique
+  email        String
+  phone        String
+  address      String?
+  taxId        String?
+  paymentTerms String?
+  leadTime     Int?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  products       Product[]
+  purchaseOrders PurchaseOrder[]
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  invoiceNo     String        @unique
+  userId        String
+  customerName  String?
+  customerEmail String?
+  customerPhone String?
+  subtotal      Float
+  discount      Float         @default(0)
+  discountType  String?
+  tax           Float
+  total         Float
+  paymentMethod PaymentMethod
+  status        SaleStatus    @default(COMPLETED)
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  user  User       @relation(fields: [userId], references: [id])
+  items SaleItem[]
+
+  @@index([invoiceNo])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model SaleItem {
+  id        String   @id @default(cuid())
+  saleId    String
+  productId String
+  quantity  Int
+  price     Float
+  cost      Float
+  total     Float
+  createdAt DateTime @default(now())
+
+  sale    Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([saleId, productId])
+}
+
+model PurchaseOrder {
+  id           String      @id @default(cuid())
+  poNumber     String      @unique
+  supplierId   String
+  userId       String
+  orderDate    DateTime    @default(now())
+  expectedDate DateTime?
+  receivedDate DateTime?
+  status       OrderStatus @default(PENDING)
+  subtotal     Float
+  tax          Float       @default(0)
+  total        Float
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  supplier Supplier            @relation(fields: [supplierId], references: [id])
+  user     User                @relation(fields: [userId], references: [id])
+  items    PurchaseOrderItem[]
+
+  @@index([poNumber])
+  @@index([supplierId])
+  @@index([status])
+}
+
+model PurchaseOrderItem {
+  id               String   @id @default(cuid())
+  purchaseOrderId  String
+  productId        String
+  quantity         Int
+  receivedQuantity Int      @default(0)
+  unitCost         Float
+  total            Float
+  createdAt        DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product       Product       @relation(fields: [productId], references: [id])
+
+  @@unique([purchaseOrderId, productId])
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  parentId    String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  parent   Category?  @relation("CategoryToCategory", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryToCategory")
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+}
